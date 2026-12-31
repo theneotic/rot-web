@@ -13,7 +13,7 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Rot v1.3.0 — Online Compiler",
+  title: "Rot v1.4.0 — Online Compiler",
   description:
     "Write Rot in your browser and inspect live output, JavaScript, and C99 transpilation.",
 };

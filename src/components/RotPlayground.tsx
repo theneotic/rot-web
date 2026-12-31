@@ -1,16 +1,43 @@
 "use client";
 
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ROT_EXAMPLES } from "@/lib/examples";
+import { HIGHLIGHT_CLASSES, tokenizeRot } from "@/lib/highlight";
 import { compileRot, runRotInteractive, type CompileResult } from "@/lib/rot-compiler";
 
 type Tab = "output" | "js" | "c";
+
+function encodeCodeToBase64Url(src: string): string {
+  const bytes = new TextEncoder().encode(src);
+  let bin = "";
+  for (let i = 0; i < bytes.length; i++) {
+    bin += String.fromCharCode(bytes[i]);
+  }
+  return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+function decodeCodeFromBase64Url(encoded: string): string | null {
+  try {
+    let b64 = encoded.replace(/-/g, "+").replace(/_/g, "/");
+    while (b64.length % 4 !== 0) b64 += "=";
+    const bin = atob(b64);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) {
+      bytes[i] = bin.charCodeAt(i);
+    }
+    return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    return null;
+  }
+}
 
 export function RotPlayground() {
   const [selectedId, setSelectedId] = useState(ROT_EXAMPLES[0].id);
   const [code, setCode] = useState(ROT_EXAMPLES[0].code);
   const [tab, setTab] = useState<Tab>("output");
   const [copied, setCopied] = useState(false);
+  const [shareCopied, setShareCopied] = useState(false);
   const [lines, setLines] = useState<string[]>([]);
   const [isRunning, setIsRunning] = useState(false);
   const [pendingPrompt, setPendingPrompt] = useState<string | null>(null);
@@ -25,6 +52,11 @@ export function RotPlayground() {
   const pendingResolveRef = useRef<((val: string) => void) | null>(null);
   const terminalRef = useRef<HTMLDivElement | null>(null);
   const inlineInputRef = useRef<HTMLInputElement | null>(null);
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const highlightRef = useRef<HTMLPreElement | null>(null);
+  const gutterRef = useRef<HTMLDivElement | null>(null);
+
+  const highlightedTokens = useMemo(() => tokenizeRot(code), [code]);
 
   const cancelPendingInput = useCallback(() => {
     if (pendingResolveRef.current) {
@@ -75,7 +107,20 @@ export function RotPlayground() {
     const runId = ++runIdRef.current;
     let active = true;
 
-    void runRotInteractive(ROT_EXAMPLES[0].code, {
+    const param = new URLSearchParams(window.location.search).get("code");
+    const decoded = param ? decodeCodeFromBase64Url(param) : null;
+    const initialSource = decoded !== null && decoded.length > 0 ? decoded : ROT_EXAMPLES[0].code;
+
+    Promise.resolve().then(() => {
+      if (!active || runIdRef.current !== runId) return;
+      if (decoded !== null && decoded.length > 0) {
+        setCode(decoded);
+        const preview = compileRot(decoded);
+        setCompiled({ js: preview.js, c: preview.c });
+      }
+    });
+
+    void runRotInteractive(initialSource, {
       onOutput: (text) => {
         if (!active || runIdRef.current !== runId) return;
         setLines((prev) => [...prev, text]);
@@ -136,6 +181,48 @@ export function RotPlayground() {
     setCode(found.code);
     setTab("output");
     void runCode(found.code);
+  };
+
+  const handleEditorScroll = (e: React.UIEvent<HTMLTextAreaElement>) => {
+    const { scrollTop, scrollLeft } = e.currentTarget;
+    if (highlightRef.current) {
+      highlightRef.current.scrollTop = scrollTop;
+      highlightRef.current.scrollLeft = scrollLeft;
+    }
+    if (gutterRef.current) {
+      gutterRef.current.scrollTop = scrollTop;
+    }
+  };
+
+  const handleEditorKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (e.key === "Tab") {
+      e.preventDefault();
+      const el = e.currentTarget;
+      const start = el.selectionStart;
+      const end = el.selectionEnd;
+      const nextCode = code.slice(0, start) + "    " + code.slice(end);
+      setCode(nextCode);
+      requestAnimationFrame(() => {
+        if (textareaRef.current) {
+          textareaRef.current.selectionStart = start + 4;
+          textareaRef.current.selectionEnd = start + 4;
+        }
+      });
+    }
+  };
+
+  const handleShare = async () => {
+    const url = new URL(window.location.href);
+    url.searchParams.set("code", encodeCodeToBase64Url(code));
+    const shareUrl = url.toString();
+    window.history.replaceState(null, "", shareUrl);
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+      setShareCopied(true);
+      setTimeout(() => setShareCopied(false), 1400);
+    } catch {
+      setShareCopied(false);
+    }
   };
 
   const submitInlineInput = () => {
@@ -225,7 +312,7 @@ export function RotPlayground() {
             ROT
           </span>
           <span className="rounded-md border border-white/15 bg-white/8 px-2 py-0.5 font-mono text-[11px] text-zinc-200">
-            v1.3.0
+            v1.4.0
           </span>
         </div>
 
@@ -246,8 +333,21 @@ export function RotPlayground() {
             ))}
           </select>
 
+          <button
+            type="button"
+            onClick={() => void handleShare()}
+            className="glass-btn cursor-pointer rounded-lg px-3 py-1.5 text-xs font-medium text-white"
+          >
+            {shareCopied ? "Copied" : "Share"}
+          </button>
+          <Link
+            href="/docs"
+            className="glass-btn rounded-lg px-3 py-1.5 text-xs font-medium text-[#cbd5e1] hover:text-white"
+          >
+            Docs
+          </Link>
           <a
-            href="https://github.com/theneotic/rot/releases/tag/v1.3.0"
+            href="https://github.com/theneotic/rot/releases/tag/v1.4.0"
             target="_blank"
             rel="noreferrer"
             className="glass-btn rounded-lg px-3 py-1.5 text-xs font-medium text-white"
@@ -308,22 +408,52 @@ export function RotPlayground() {
             </div>
           </div>
 
-          <div className="relative flex flex-1 overflow-auto bg-[#07080b]/40 font-mono text-[13px] leading-6">
+          <div className="relative flex min-h-[380px] flex-1 overflow-hidden bg-[#07080b]/40 font-mono text-[13px] leading-6">
             <div
+              ref={gutterRef}
               aria-hidden="true"
-              className="select-none border-r border-white/5 px-3 py-4 text-right text-[#475569]"
+              className="select-none overflow-hidden border-r border-white/5 px-3 py-4 text-right text-[#475569]"
             >
               {Array.from({ length: lineCount }, (_, idx) => (
                 <div key={idx}>{idx + 1}</div>
               ))}
             </div>
-            <textarea
-              value={code}
-              onChange={(e) => setCode(e.target.value)}
-              spellCheck={false}
-              aria-label="Rot source code editor"
-              className="min-h-[380px] flex-1 resize-none bg-transparent p-4 text-[#e2e8f0] outline-none placeholder:text-[#475569]"
-            />
+
+            <div className="relative flex-1 overflow-hidden">
+              <pre
+                ref={highlightRef}
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 m-0 overflow-hidden whitespace-pre p-4 font-mono text-[13px] leading-6 text-[#d4d4d8]"
+                style={{ tabSize: 4, fontVariantLigatures: "none" }}
+              >
+                {highlightedTokens.map((tok, idx) => (
+                  <span key={idx} className={HIGHLIGHT_CLASSES[tok.kind]}>
+                    {tok.text}
+                  </span>
+                ))}
+                {code.endsWith("\n") ? " " : null}
+              </pre>
+
+              <textarea
+                ref={textareaRef}
+                value={code}
+                onChange={(e) => setCode(e.target.value)}
+                onScroll={handleEditorScroll}
+                onKeyDown={handleEditorKeyDown}
+                wrap="off"
+                spellCheck={false}
+                autoCapitalize="off"
+                autoComplete="off"
+                autoCorrect="off"
+                aria-label="Rot source code editor"
+                className="relative z-10 h-full w-full resize-none overflow-auto whitespace-pre border-0 bg-transparent p-4 font-mono text-[13px] leading-6 text-transparent caret-white outline-none selection:bg-white/20 placeholder:text-[#475569]"
+                style={{
+                  WebkitTextFillColor: "transparent",
+                  tabSize: 4,
+                  fontVariantLigatures: "none",
+                }}
+              />
+            </div>
           </div>
         </section>
 
@@ -453,8 +583,11 @@ export function RotPlayground() {
 
       {/* Simple Footer */}
       <footer className="mt-5 flex flex-wrap items-center justify-between gap-2 px-1 font-mono text-[11px] text-[#64748b]">
-        <span>Rot v1.3.0 — Easy scripts + native systems compiler</span>
+        <span>Rot v1.4.0 — Easy scripts + native systems compiler</span>
         <div className="flex items-center gap-4">
+          <Link href="/docs" className="hover:text-[#cbd5e1]">
+            Docs
+          </Link>
           <a
             href="https://github.com/theneotic/rot/blob/main/SPEC.md"
             target="_blank"

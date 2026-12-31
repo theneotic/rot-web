@@ -287,11 +287,7 @@ class Compiler {
       this.cLines.push(`int main(void) {\n${topC.join("\n")}\n    return 0;\n}`, "");
     }
 
-    const runtime = this.asyncMode
-      ? `const __out = [];
-const print = (x) => { const s = String(x); __out.push(s); __print(s); };
-const eprint = (x) => { const s = "[stderr] " + String(x); __out.push(s); __print(s); };
-const len = (x) => x == null ? 0 : x.length;
+    const sharedRuntime = `const len = (x) => x == null ? 0 : x.length;
 const push = (xs, v) => { xs.push(v); };
 const pop = (xs) => xs.pop();
 const math_sqrt = Math.sqrt;
@@ -302,6 +298,12 @@ const math_floor = Math.floor;
 const math_pow = Math.pow;
 const math_min = Math.min;
 const math_max = Math.max;
+const rand_int = (lo, hi) => {
+  const a = Math.trunc(lo);
+  const b = Math.trunc(hi);
+  return b < a ? a : a + Math.floor(Math.random() * (b - a + 1));
+};
+const win_key_down = (_key) => false;
 const time_ms = () => Date.now();
 const thread_id = () => 0;
 const thread_cpu_count = () => (typeof navigator !== "undefined" && navigator.hardwareConcurrency) ? navigator.hardwareConcurrency : 1;
@@ -327,7 +329,13 @@ const sin = math_sin;
 const cos = math_cos;
 const pow = math_pow;
 const min = math_min;
-const max = math_max;
+const max = math_max;`;
+
+    const runtime = this.asyncMode
+      ? `const __out = [];
+const print = (x) => { const s = String(x); __out.push(s); __print(s); };
+const eprint = (x) => { const s = "[stderr] " + String(x); __out.push(s); __print(s); };
+${sharedRuntime}
 `
       : `const __out = [];
 let __stdinIdx = 0;
@@ -341,43 +349,7 @@ const input = (prompt = "") => {
   __out.push(p + val);
   return val;
 };
-const len = (x) => x == null ? 0 : x.length;
-const push = (xs, v) => { xs.push(v); };
-const pop = (xs) => xs.pop();
-const math_sqrt = Math.sqrt;
-const math_sin = Math.sin;
-const math_cos = Math.cos;
-const math_abs = Math.abs;
-const math_floor = Math.floor;
-const math_pow = Math.pow;
-const math_min = Math.min;
-const math_max = Math.max;
-const time_ms = () => Date.now();
-const thread_id = () => 0;
-const thread_cpu_count = () => (typeof navigator !== "undefined" && navigator.hardwareConcurrency) ? navigator.hardwareConcurrency : 1;
-const str_starts_with = (s, p) => String(s).startsWith(String(p));
-const str_slice = (s, a, b) => String(s).slice(a, b);
-const str_char_at = (s, i) => (i < 0 || i >= s.length) ? -1 : s.charCodeAt(i);
-const int_to_str = (n) => String(n);
-const float_to_str = (n) => String(n);
-const str_to_i32 = (s) => parseInt(s, 10) || 0;
-const str_to_f64 = (s) => parseFloat(s) || 0;
-const map_new = () => new Map();
-const map_set = (m, k, v) => m.set(k, v);
-const map_get = (m, k) => m.has(k) ? m.get(k) : null;
-const map_has = (m, k) => m.has(k);
-const map_remove = (m, k) => m.delete(k);
-const map_keys = (m) => Array.from(m.keys());
-const num = str_to_f64;
-const int = str_to_i32;
-const sqrt = math_sqrt;
-const abs = math_abs;
-const floor = math_floor;
-const sin = math_sin;
-const cos = math_cos;
-const pow = math_pow;
-const min = math_min;
-const max = math_max;
+${sharedRuntime}
 `;
 
     const topBlock = topJs.length > 0 ? `\n${topJs.join("\n")}\n` : "";
